@@ -211,6 +211,18 @@ class NeighbourhoodSampler(Protocol):
         """
         ...
 
+    def eval_adj(self) -> torch.Tensor:
+        """
+        Return the sparse adjacency to propagate over at evaluation.
+
+        Returns
+        -------
+        torch.Tensor of shape (n_users + n_items, n_users + n_items), float32
+            The observed sparse CSR normalised adjacency, on the training device.
+
+        """
+        ...
+
 
 class IdentitySampler:
     """Always return the precomputed full normalised adjacency."""
@@ -237,6 +249,18 @@ class IdentitySampler:
             Unused.
         encoder_state : dict[str, nn.Module]
             Unused.
+
+        Returns
+        -------
+        torch.Tensor of shape (n_users + n_items, n_users + n_items), float32
+            The stored full sparse normalised adjacency.
+
+        """
+        return self.norm_adj
+
+    def eval_adj(self) -> torch.Tensor:
+        """
+        Return the precomputed full normalised adjacency.
 
         Returns
         -------

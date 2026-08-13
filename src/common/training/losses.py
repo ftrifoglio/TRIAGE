@@ -160,13 +160,22 @@ def mmd_stat_multikernel(
     kernel_num: int,
 ) -> torch.Tensor:
     """
-    Multi-kernel estimate of squared MMD.
+    Non-negative multi-kernel estimate of squared MMD.
 
-    Implements the estimator referenced by AURL before Eq. 11. The kernel is the sum
-    of `kernel_num` Gaussian kernels `exp(-||a - b||^2 / b_h)` with bandwidths
-    `b_h = kernel_mul ** (h - kernel_num // 2) * b_0`. The base bandwidth `b_0` is the
-    mean off-diagonal squared distance of the pooled sample, detached, so no gradient
-    flows through the bandwidths. The estimate is the biased (V-statistic) squared MMD.
+    Implements the estimator in the Dissertation Appendix (Maximum Mean Discrepancy
+    Estimator). For each of `kernel_num` RBF kernels, computes the diagonal-corrected
+    (U-statistic) squared-MMD estimate, then averages over kernels and clamps the
+    average at zero.
+
+    Squared bandwidths are `sigma_h^2 = kernel_mul ** (h - kernel_num // 2) * sigma_0^2`
+    symmetric around `sigma_0^2` when `kernel_num` is odd. The base scale `sigma_0^2` is
+    the median off-diagonal squared distance of the pooled sample, read off the same
+    distance matrix used by the kernels and detached, so no gradient flows through the
+    bandwidths.
+
+    For fixed kernels the unclamped average is unbiased. Estimating the bandwidths from
+    the same samples and clamping at zero both remove that guarantee, so the returned
+    value is a biased estimate.
 
     Parameters
     ----------
@@ -182,31 +191,10 @@ def mmd_stat_multikernel(
     Returns
     -------
     torch.Tensor of shape (), float32
-        Scalar squared-MMD estimate; `tensor(0.0)` when either sample has fewer than two
-        points.
-
-    References
-    ----------
-    Miaomiao Cai, Min Hou, Lei Chen, Le Wu, Haoyue Bai, Yong Li, and Meng Wang. 2024.
-    Mitigating Recommendation Biases via Group-Alignment and Global-Uniformity in
-    Representation Learning. ACM Trans. Intell. Syst. Technol. 15, 5, Article 101
-    (October 2024), 27 pages. https://doi.org/10.1145/3664931
-
-    Yongchun Zhu, Fuzhen Zhuang, and Deqing Wang. 2019. Aligning domain-specific
-    distribution and classifier for cross-domain classification from multiple sources.
-    In Proceedings of the Thirty-Third AAAI Conference on Artificial Intelligence and
-    Thirty-First Innovative Applications of Artificial Intelligence Conference and Ninth
-    AAAI Symposium on Educational Advances in Artificial Intelligence
-    (AAAI'19/IAAI'19/EAAI'19), Vol. 33. AAAI Press, Article 735, 5989-5996.
-    https://doi.org/10.1609/aaai.v33i01.33015989
+        Non-negative squared-MMD estimate; `tensor(0.0)` when either sample has fewer
+        than two points (the U-statistic is undefined).
 
     """
-    # https://github.com/easezyc/deep-transfer-learning/blob/2969ed6/MUDA/MFSAN/MFSAN_2src/mmd.py
-    # `mean(K_xx) + mean(K_yy) - mean(K_xy) - mean(K_yx)` instead of
-    # `mean(XX + YY - XY - YX)` so unequal sample sizes are allowed.
-    # Pairwise squared distances via ||a - b||^2 = ||a||^2 + ||b||^2 - 2 a^T b, which
-    # avoids the (N, N, d) broadcast
-    # https://github.com/scikit-learn/scikit-learn/blob/afe5bcd/sklearn/metrics/pairwise.py#L409-L411
     m = x.shape[0]
     n = y.shape[0]
     if m < 2 or n < 2:
@@ -218,17 +206,26 @@ def mmd_stat_multikernel(
     G = total @ total.t()
     l2 = (sq.unsqueeze(0) + sq.unsqueeze(1) - 2.0 * G).clamp_min(0.0)
 
-    bandwidth = l2.detach().sum() / (n_total**2 - n_total)
-    bandwidth = bandwidth / (kernel_mul ** (kernel_num // 2))
-    kernels = torch.stack(
-        [torch.exp(-l2 / (bandwidth * kernel_mul**h)) for h in range(kernel_num)]
-    ).sum(dim=0)
+    off_diag = ~torch.eye(n_total, dtype=torch.bool, device=x.device)
+    base = l2.detach()[off_diag].median().clamp_min(1e-12)
 
-    k_xx = kernels[:m, :m]
-    k_yy = kernels[m:, m:]
-    k_xy = kernels[:m, m:]
-    k_yx = kernels[m:, :m]
-    return k_xx.mean() + k_yy.mean() - k_xy.mean() - k_yx.mean()
+    shift = kernel_num // 2
+    mmd = torch.zeros((), device=x.device)
+    for h in range(kernel_num):
+        sigma_sq = (kernel_mul ** (h - shift)) * base
+        k = torch.exp(-l2 / (2.0 * sigma_sq))
+        k_xx = k[:m, :m]
+        k_yy = k[m:, m:]
+        k_xy = k[:m, m:]
+        sum_xx = k_xx.sum() - torch.diagonal(k_xx).sum()
+        sum_yy = k_yy.sum() - torch.diagonal(k_yy).sum()
+        mmd = (
+            mmd
+            + sum_xx / (m * (m - 1))
+            + sum_yy / (n * (n - 1))
+            - 2.0 * k_xy.sum() / (m * n)
+        )
+    return (mmd / kernel_num).clamp_min(0.0)
 
 
 def _group_mmd(

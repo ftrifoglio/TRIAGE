@@ -355,7 +355,9 @@ class Trainer:
 
             stop_line = None
             if (epoch + 1) % cfg.training.eval_every == 0 or epoch == 0:
-                val_metrics, test_metrics = self._eval(adj)
+                val_metrics, test_metrics = self._eval(
+                    bundle.neighbourhood_sampler.eval_adj()
+                )
                 line += _format_eval_table(
                     val_metrics, test_metrics, k=max(cfg.eval.k_list)
                 )
