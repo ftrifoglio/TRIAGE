@@ -1,0 +1,58 @@
+name: triage
+dataset: yelp_2018
+split_path: triage_splits
+seed: 2022
+device: cuda
+encoder:
+  emb_dim: 64
+  n_layers: 3
+  eps: 0.0010932270913358783
+  readout_ego: false
+training:
+  lr: 0.001
+  batch_size: 2048
+  l2: 0.0001
+  epochs: 1000
+  early_stop:
+    patience: 10
+    split: val
+    metric: recall@20
+    mode: max
+    secondary_metric: recall@20_tail
+    secondary_mode: max
+    drift_tolerance: 0.02
+    save_eligible_checkpoints: true
+  eval_every: 5
+  val:
+    ratio: 0.125
+    seed: 2020
+    carve: temporal
+  reg_form: yu2022
+  bpr_sampling: per_edge
+eval:
+  k_list:
+    - 10
+    - 20
+  user_chunk: 1024
+  head_quantile: 0.8
+  compute_pru: true
+  test: false
+model:
+  lambda1: 0.7772065162786435
+  n1: 256
+  kernel_mul: 2.0
+  kernel_num: 5
+  gamma: 0.12890487411904789
+  lambda2: 0.28144042583407747
+  n2: 64
+  tau: 0.2
+  niche_quantile: 0.6837537138325711
+  top_A: 2
+  ppr_alpha: 0.15
+  ppr_iters: 100
+  ppr_tol: 1.0e-08
+  ppr_seed_block: 1024
+  ppr_q: 0.5
+  affinity_niche_block: 4096
+  T_w: 10
+  T_r: 10

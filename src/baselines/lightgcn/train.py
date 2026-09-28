@@ -3,11 +3,11 @@ Entrypoint for LightGCN.
 
 Usage:
     uv run python -m baselines.lightgcn.train --config configs/lightgcn/gowalla.yaml \
-         --out-dir results/lightgcn/seed_2022
+         --out-dir results/lightgcn/gowalla/seed_2022
     uv run python -m baselines.lightgcn.train --config configs/amssm/gowalla.yaml \
-        --out-dir results/amssm/seed_2022
+        --out-dir results/amssm/gowalla/seed_2022
     uv run python -m baselines.lightgcn.train --config configs/aurl/gowalla.yaml \
-        --out-dir results/aurl/seed_2022
+        --out-dir results/aurl/gowalla/seed_2022
 """
 
 from baselines.lightgcn import model  # noqa: F401

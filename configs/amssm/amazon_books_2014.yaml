@@ -1,0 +1,44 @@
+name: lightgcn
+dataset: amazon_books_2014
+split_path: triage_splits
+seed: 2022
+device: cuda
+encoder:
+  emb_dim: 64
+  n_layers: 3
+  eps: 0.0
+  readout_ego: true
+training:
+  lr: 0.001
+  batch_size: 2048
+  l2: 0.015963718246352017
+  epochs: 1000
+  early_stop:
+    patience: 10
+    split: val
+    metric: recall@20
+    mode: max
+    secondary_metric: recall@20_tail
+    secondary_mode: max
+    drift_tolerance: 0.02
+    save_eligible_checkpoints: true
+  eval_every: 5
+  val:
+    ratio: 0.125
+    seed: 2020
+    carve: temporal
+  reg_form: he2020
+  bpr_sampling: per_edge
+  ssm:
+    tau: 0.0837919748870446
+    margin: 0.9375546958625387
+    beta: 0.9958279661758459
+    n_neg: 0
+eval:
+  k_list:
+    - 10
+    - 20
+  user_chunk: 1024
+  head_quantile: 0.8
+  compute_pru: true
+  test: false
